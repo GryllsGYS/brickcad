@@ -10,6 +10,9 @@ __pycache__/
 
 # what the tools write, and local snapshots of the tree
 brickcad_out/
+
+# a person's own models, kept beside the code (brickcad setup --target my-models)
+/my-models/
 backups/
 
 # third-party data: fetched, never committed
