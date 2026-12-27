@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import threading
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -607,23 +608,24 @@ def _out_file(name: str) -> Path:
     return _out_dir() / writable_name(name)
 
 
-_CAN_WRITE: dict = {}
+_CAN_WRITE: set = set()
 
 
 def _can_write(d: Path) -> bool:
     """Whether files can be made in a folder. Windows' os.access() does not say (it says yes of System32): there it
-    is tried, once a folder."""
+    is tried. A yes is remembered; a no is asked again the next time, for it may have been something passing."""
     if os.name != "nt":
         return os.access(d, os.W_OK)
     if d not in _CAN_WRITE:
+        # (a name of its own each time: a tool call and the studio's page may ask at once. Windows deletes the file
+        # when it is closed, also when the process is killed)
+        f = d / f".brickcad-{uuid.uuid4().hex}.tmp"
         try:
-            f = d / f".brickcad-{os.getpid()}.tmp"
-            os.close(os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            os.unlink(f)
-            _CAN_WRITE[d] = True
+            os.close(os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY))
         except OSError:
-            _CAN_WRITE[d] = False
-    return _CAN_WRITE[d]
+            return False
+        _CAN_WRITE.add(d)
+    return True
 
 
 def _here() -> Path:

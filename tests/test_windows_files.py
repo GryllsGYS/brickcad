@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -53,15 +54,32 @@ def test_the_parts_list_has_no_empty_rows(tmp_path, monkeypatch):
 
 @windows
 def test_a_folder_one_cannot_write_is_not_worked_in(tmp_path, monkeypatch):
-    from pathlib import Path
-
     def refuse(*a, **k):
         raise PermissionError("no")
     assert m._can_write(tmp_path) and not list(tmp_path.iterdir())
-    d = Path(tmp_path / "locked")
+    d = tmp_path / "locked"
     d.mkdir()
-    monkeypatch.setattr(m.os, "open", refuse)
-    assert not m._can_write(d)
+    with monkeypatch.context() as mp:
+        mp.setattr(m.os, "open", refuse)
+        assert not m._can_write(d)
+    assert m._can_write(d)                            # (a no is not remembered)
+
+
+@windows
+def test_many_may_ask_at_once_whether_a_folder_can_be_written(tmp_path):
+    """Two that asked at the same moment got in each other's way, and the folder was taken for one that cannot be
+    written: models saved by name went to the output folder from then on."""
+    from concurrent.futures import ThreadPoolExecutor
+    start = threading.Barrier(6)
+
+    def ask(d):
+        start.wait()
+        return m._can_write(d)
+    with ThreadPoolExecutor(6) as pool:
+        for k in range(200):
+            d = tmp_path / str(k)
+            d.mkdir()
+            assert all(pool.map(ask, [d] * 6)) and m._can_write(d), k
 
 
 @windows
